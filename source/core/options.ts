@@ -1542,7 +1542,7 @@ const defaultInternals: OverrideProperties<InternalsType, {
 
 const cloneHeaderValue = (value: HeadersInit[string]): Headers[string] => {
 	if (Array.isArray(value)) {
-		return [...value];
+		return value.map(item => typeof item === 'number' ? String(item) : item);
 	}
 
 	return typeof value === 'number' ? String(value) : value;

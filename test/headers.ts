@@ -616,6 +616,53 @@ test('throws on null value headers', async _t => {
 	});
 });
 
+test('throws on null or undefined values in a header array', async _t => {
+	for (const value of [null, undefined]) {
+		// eslint-disable-next-line no-await-in-loop
+		await assert.rejects(got('https://example.com', {
+			headers: {
+				// @ts-expect-error For testing purposes
+				'x-values': [value, 'second'],
+			},
+		}), {
+			message: 'The `x-values` header array must not contain `null` or `undefined`',
+		});
+	}
+});
+
+test('throws on non-string values in a header array', async _t => {
+	await assert.rejects(got('https://example.com', {
+		headers: {
+			// @ts-expect-error For testing purposes
+			'x-values': [true, 'second'],
+		},
+	}), {
+		message: 'The `x-values` header array must contain only strings or numbers',
+	});
+});
+
+test('number values in a header array are stored as strings', withServer, async (_t, server, got) => {
+	server.get('/', echoHeaders);
+
+	let stored: string | string[] | undefined;
+	const {body} = await got({
+		headers: {
+			// @ts-expect-error Number array values are accepted at runtime, like scalar numbers.
+			'x-values': [1, 2],
+		},
+		hooks: {
+			beforeRequest: [
+				options => {
+					stored = options.headers['x-values'];
+				},
+			],
+		},
+	});
+	const headers = JSON.parse(body) as Record<string, string>;
+	assert.deepStrictEqual(stored, ['1', '2']);
+	assert.strictEqual(headers['x-values'], '1, 2');
+});
+
 test('removes undefined value headers', withServer, async (_t, server, got) => {
 	server.get('/', echoHeaders);
 

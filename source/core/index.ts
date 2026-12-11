@@ -2864,15 +2864,33 @@ export default class Request extends Duplex implements RequestEvents<Request> {
 					options.deleteInternalHeader(key);
 				} else if (is.null(currentHeaders[key])) {
 					throw new TypeError(`Use \`undefined\` instead of \`null\` to delete the \`${key}\` header`);
-				} else if (Array.isArray(currentHeaders[key]) && (key === 'transfer-encoding' || singleValueRequestHeaders.has(key))) {
-					// Node serializes request header arrays as repeated field lines, so keep framing
-					// unambiguous, and duplicate credential and content-length lines are not allowed on
-					// requests. Normalize a single-element array to match the long-supported string path.
-					if (currentHeaders[key].length !== 1) {
-						throw new TypeError(`The \`${key}\` header must be a single value`);
-					}
+				} else if (Array.isArray(currentHeaders[key])) {
+					// Node stringifies array elements, so a stray `null` or `undefined` would be
+					// sent as the literal text instead of being reported like a scalar `null`.
+					const values = currentHeaders[key].map(value => {
+						if (is.null(value) || is.undefined(value)) {
+							throw new TypeError(`The \`${key}\` header array must not contain \`null\` or \`undefined\``);
+						}
 
-					options.setInternalHeader(key, currentHeaders[key][0]);
+						if (!is.string(value) && !is.number(value)) {
+							throw new TypeError(`The \`${key}\` header array must contain only strings or numbers`);
+						}
+
+						return is.number(value) ? String(value) : value;
+					});
+
+					if (key === 'transfer-encoding' || singleValueRequestHeaders.has(key)) {
+						// Node serializes request header arrays as repeated field lines, so keep framing
+						// unambiguous, and duplicate credential and content-length lines are not allowed on
+						// requests. Normalize a single-element array to match the long-supported string path.
+						if (values.length !== 1) {
+							throw new TypeError(`The \`${key}\` header must be a single value`);
+						}
+
+						options.setInternalHeader(key, values[0]);
+					} else if (values.some((value, index) => value !== currentHeaders[key]![index])) {
+						options.setInternalHeader(key, values);
+					}
 				}
 			}
 
